@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 from html import unescape
 
 from aiogram import Bot
-from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError, TelegramRetryAfter
 from aiogram.types import (InlineKeyboardButton, InlineKeyboardMarkup, MenuButtonDefault, MenuButtonWebApp,
                            WebAppInfo)
 from sqlalchemy import func, or_, select
@@ -22,6 +22,7 @@ import service
 
 logger = logging.getLogger(__name__)
 SEND_GAP = 0.05  # Telegram: ~30 xabar/soniya
+PER_CHAT_GAP = 1.0  # bitta chatga ketma-ket xabarlar orasida (Telegram: ~1 xabar/soniya bir chatga)
 
 START_KB = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="▶️ Boshlash", callback_data="cl:start")]])
 SCHEDULER = None  # main.py o'rnatadi
@@ -43,7 +44,11 @@ async def send(bot: Bot, chat_id: int, text: str, **kwargs) -> bool:
     """HTML xabar; kesilgan blok HTML'ni buzsa — oddiy matn bo'lib ketadi.
     Bloklagan/ochmagan bo'lsa False."""
     try:
-        await bot.send_message(chat_id, text, parse_mode="HTML", **kwargs)
+        try:
+            await bot.send_message(chat_id, text, parse_mode="HTML", **kwargs)
+        except TelegramRetryAfter as exc:  # limit — kutib bir marta qayta
+            await asyncio.sleep(exc.retry_after + 1)
+            await bot.send_message(chat_id, text, parse_mode="HTML", **kwargs)
         return True
     except TelegramForbiddenError:
         return False
@@ -184,8 +189,8 @@ async def close_day(bot: Bot, day: date) -> None:
     for chat_id, text in notices:
         await send(bot, chat_id, text)
 
-    # Bitta qisqa xabar (kim javob bermadi, jami jarima). Javoblar ham sig'sa —
-    # shu xabarning o'zida, aks holda Panel tugmasi (50 xodimga 15 ta xabar emas).
+    # Avval qisqa yig'ma (kim javob bermadi, jami jarima) + Panel tugmasi, keyin har
+    # xodimning javoblari ALOHIDA xabar (2026-11-22, user).
     header = f"📋 <b>Kunlik checklist — {fmt_day(day)}</b>"
     recipients: dict[int, list[int]] = {a.telegram_id: list(blocks) for a in admins}
     for viewer_id, employee_id in viewer_rows:
@@ -197,12 +202,22 @@ async def close_day(bot: Bot, day: date) -> None:
         url = f"{settings.miniapp_base_url.rstrip('/')}/?screen=answers&day={day.isoformat()}"
         kb = InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="📋 Javoblarni ko'rish",
                                                                          web_app=WebAppInfo(url=url))]])
-    for chat_id, emp_ids in recipients.items():
-        wanted = [i for i in blocks if i in set(emp_ids)]
-        short = digest_summary(header, [summary[i] for i in wanted])
-        full = short + "\n\n" + "\n\n".join(blocks[i] for i in wanted)
-        await send(bot, chat_id, full if len(full) <= MESSAGE_LIMIT else short, reply_markup=kb)
+    await send_digest(bot, header, summary, blocks, recipients, kb)
     logger.info("checklist %s yopildi: %s xodim, %s jarima", day, len(blocks), len(notices))
+
+
+async def send_digest(bot: Bot, header: str, summary: dict, blocks: dict, recipients: dict, kb=None) -> None:
+    """Har oluvchiga: avval qisqa yig'ma (+ Panel tugmasi), keyin har xodimning javoblari
+    ALOHIDA xabar (2026-11-22, user). Xodim bo'yicha navbat — har chatga soniyada ~1 xabar.
+    ponytail: 50 xodim ≈ 50 s; ko'paysa ham ishlaydi, faqat sekinroq."""
+    wanted = {chat_id: [i for i in blocks if i in set(emp_ids)] for chat_id, emp_ids in recipients.items()}
+    for chat_id, ids in wanted.items():
+        await send(bot, chat_id, digest_summary(header, [summary[i] for i in ids]), reply_markup=kb)
+    for emp_id in blocks:
+        await asyncio.sleep(PER_CHAT_GAP)
+        for chat_id, ids in wanted.items():
+            if emp_id in ids:
+                await send(bot, chat_id, blocks[emp_id][:MESSAGE_LIMIT])
 
 
 async def catch_up(bot: Bot) -> None:
