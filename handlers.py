@@ -42,7 +42,9 @@ async def _ask_next(message: Message, telegram_id: int, day: date | None = None)
             await message.answer(NOT_REGISTERED)
             return
         if day is None:
-            await message.answer(f"Savollar bo'lsa, soat {logic.START_TXT} da keladi.")
+            saturday = local_now().weekday() == logic.SATURDAY
+            await message.answer(f"Shanba kungi savollar yakshanba soat {logic.START_TXT} da keladi." if saturday
+                                 else f"Savollar bo'lsa, soat {logic.START_TXT} da keladi.")
             return
         questions, answers = await service.progress(session, emp.id, day)
         nxt = service.next_unanswered(questions, answers)
@@ -56,7 +58,8 @@ async def _ask_next(message: Message, telegram_id: int, day: date | None = None)
         return
     idx = questions.index(nxt) + 1
     ball = f" · javobsiz {fmt_ball(-nxt.points)} ball" if nxt.points else ""
-    await message.answer(f"Savol {idx}/{len(questions)}{ball}:\n\n<b>{escape(nxt.text)}</b>", parse_mode="HTML")
+    head = f"{logic.day_title(day)} · " if day.weekday() == logic.SATURDAY else ""
+    await message.answer(f"{head}Savol {idx}/{len(questions)}{ball}:\n\n<b>{escape(nxt.text)}</b>", parse_mode="HTML")
 
 
 @router.message(CommandStart())

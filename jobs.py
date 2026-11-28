@@ -88,7 +88,10 @@ async def sync_menus(bot: Bot) -> None:
 
 
 async def remind(bot: Bot) -> None:
-    day = local_now().date()
+    day = logic.checklist_day(local_now().date())
+    if day is None:  # shanba — shanbaning savollari yakshanba kechqurun
+        return
+    title = logic.day_title(day)
     async with async_session() as session:
         rate = await service.penalty_rate(session)
         for emp in await service.participants(session, day):
@@ -98,10 +101,11 @@ async def remind(bot: Bot) -> None:
                 continue
             if done == 0:
                 at_risk = penalty_for(questions, answers, rate)
-                text = (f"📝 <b>Bugungi savollar</b>: {len(questions)} ta.\n"
+                text = (f"📝 <b>{title}</b>: {len(questions)} ta savol.\n"
                         f"Soat {logic.DEADLINE_TXT} gacha javob bering — javob bermasangiz jami {fmt_ball(-at_risk)} ball.")
             else:
-                text = f"⏰ Eslatma: {done}/{len(questions)} savolga javob berdingiz. {logic.DEADLINE_TXT} gacha tugating."
+                text = (f"⏰ Eslatma ({title[0].lower()}{title[1:]}): {done}/{len(questions)} savolga javob "
+                        f"berdingiz. {logic.DEADLINE_TXT} gacha tugating.")
             try:
                 if await send(bot, emp.telegram_id, text, reply_markup=START_KB):
                     await service.mark_delivered(session, emp.id, day)
@@ -191,7 +195,8 @@ async def close_day(bot: Bot, day: date) -> None:
 
     # Avval qisqa yig'ma (kim javob bermadi, jami jarima) + Panel tugmasi, keyin har
     # xodimning javoblari ALOHIDA xabar (2026-11-22, user).
-    header = f"📋 <b>Kunlik checklist — {fmt_day(day)}</b>"
+    saturday = " (shanba)" if day.weekday() == logic.SATURDAY else ""
+    header = f"📋 <b>Kunlik checklist — {fmt_day(day)}{saturday}</b>"
     recipients: dict[int, list[int]] = {a.telegram_id: list(blocks) for a in admins}
     for viewer_id, employee_id in viewer_rows:
         v = viewers.get(viewer_id)
@@ -233,4 +238,6 @@ async def catch_up(bot: Bot) -> None:
 
 
 async def close_today(bot: Bot) -> None:
-    await close_day(bot, local_now().date())
+    day = logic.checklist_day(local_now().date())
+    if day is not None:  # shanba muddatida yopiladigan kun yo'q — shanbanikini yakshanba yopadi
+        await close_day(bot, day)

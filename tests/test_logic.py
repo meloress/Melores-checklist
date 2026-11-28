@@ -88,6 +88,25 @@ assert question_day(utc(2026, 11, 10, 19, 30)) == date(2026, 11, 11)  # 00:30 er
 assert not is_locked(date(2026, 11, 10), utc(2026, 11, 10, 13, 59))
 assert is_locked(date(2026, 11, 10), utc(2026, 11, 10, 14))
 assert not is_locked(date(2026, 11, 11), utc(2026, 11, 10, 15))  # ertangi savol hali ochiq
+# Dam olish (2026-11-28 shanba, 29 yakshanba): shanba savol yo'q, shanbaniki yakshanba 19:00–21:00
+from logic import checklist_day, current_day, day_title, send_date  # noqa: E402
+SAT, SUN, MON, FRI = date(2026, 11, 28), date(2026, 11, 29), date(2026, 11, 30), date(2026, 11, 27)
+assert checklist_day(SAT) is None and checklist_day(SUN) == SAT and checklist_day(MON) == MON
+assert send_date(SAT) == SUN and send_date(FRI) == FRI
+assert open_day(utc(2026, 11, 28, 14)) is None  # shanba 19:00 — hech narsa
+assert open_day(utc(2026, 11, 29, 14)) == SAT  # yakshanba 19:00 — shanbaniki
+assert open_day(utc(2026, 11, 29, 18, 59)) == SAT  # yakshanba 23:59 — kech javob ham shanbaga
+assert not is_past_deadline(SAT, utc(2026, 11, 28, 17))  # shanba 22:00 — hali muddat emas (catch_up yopmasin)
+assert not is_past_deadline(SAT, utc(2026, 11, 29, 15, 59))  # yakshanba 20:59
+assert is_past_deadline(SAT, utc(2026, 11, 29, 16))  # yakshanba 21:00 — jarima
+assert not is_locked(SAT, utc(2026, 11, 28, 15)) and is_locked(SAT, utc(2026, 11, 29, 14))
+assert question_day(utc(2026, 11, 27, 15)) == SAT  # juma 20:00 yozilgani — shanbaga
+assert question_day(utc(2026, 11, 28, 15)) == SAT  # shanba kechqurun ham — yakshanba keladi
+assert question_day(utc(2026, 11, 29, 9)) == SAT  # yakshanba 14:00
+assert question_day(utc(2026, 11, 29, 14)) == MON  # yakshanba 19:00 dan keyin — dushanbaga
+assert question_day(utc(2026, 11, 30, 9)) == MON
+assert current_day(utc(2026, 11, 29, 15)) == SAT and current_day(utc(2026, 11, 30, 9)) == MON
+assert "Shanba (28.11.2026)" in day_title(SAT) and day_title(MON) == "Bugungi checklist"
 # Savol har kuni takrorlanadi: boshlanish..tugash kuni oralig'ida (service.on_day bilan bir xil)
 assert applies(date(2026, 11, 12), None, date(2026, 11, 30))
 assert not applies(date(2026, 11, 12), None, date(2026, 11, 11))

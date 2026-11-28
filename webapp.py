@@ -138,7 +138,7 @@ async def me(request):
 
 @routes.get("/api/employees")
 async def employees(request):
-    today = local_now().date()
+    today = logic.current_day()  # yakshanba kechqurun — shanbaning checklisti
     allowed = request["scope"]
     async with async_session() as session:
         q = select(Employee).where(Employee.is_active.is_(True)).order_by(Employee.full_name)
@@ -167,6 +167,8 @@ async def employees(request):
 
 
 def _day_label(day, today) -> str:
+    if day.weekday() == logic.SATURDAY:
+        return f"shanba {fmt_day(day)} (yakshanba kechqurun keladi)"
     return "bugun" if day == today else "ertaga" if day == today + timedelta(days=1) else fmt_day(day)
 
 
@@ -197,7 +199,7 @@ def _query_date(request, key: str, fmt_len: int):
 async def day_answers(request):
     """Bir kunda savol yuborilgan hamma xodimning javoblari (21:00 yig'ma tugmasi shu yerga ochadi)."""
     now = local_now()
-    day = _query_date(request, "day", 10) or now.date()
+    day = _query_date(request, "day", 10) or logic.current_day(now)
     allowed = request["scope"]
     rows = []
     if is_locked(day, now):

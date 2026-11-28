@@ -2,6 +2,8 @@
 
 Rahbar yoki nazoratchi kun davomida kerakli xodimlarga savol yozadi (bir martalik, doimiy ro'yxat emas). Savollar o'sha kuni 19:00 da yuboriladi, xodim chatda ketma-ket javob beradi. 19:30, 20:00 va 20:30 da eslatma keladi. 21:00 da har bir javobsiz savolga jarima yoziladi (standart 0.2 ball, Mini App'da o'zgartiriladi), boshliqqa (admin) va nazoratchiga yig'ma hisobot boradi. Yig'ma bitta qisqa xabar: necha kishi to'liq javob berdi, jami jarima, kim javob bermadi. Javoblar sig'sa, shu xabarning o'zida keladi, aks holda «Javoblarni ko'rish» tugmasi Mini App'dagi kunlik javoblar ekranini ochadi. 19:00 dan keyin yozilgan savol ertaga ketadi. Savol yozilmagan xodimga hech narsa bormaydi.
 
+**Dam olish (2026-11-28, boshliq):** shanba kuni savol yuborilmaydi. Shanbaning checklisti yakshanba kechqurun odatdagi vaqtda (19:00–21:00) «Shanba (dd.mm.yyyy) kungi checklist» deb keladi; bazada kun = shanba sanasi, jarima ham shanbaga yoziladi. Yakshanbaning o'z checklisti yo'q. Hammasi `logic.send_date()` / `logic.checklist_day()` da.
+
 **Baza:** Trello botning Postgres'i ishlatiladi, lekin xodimlar ALOHIDA.
 - O'z xodimlari — `checklist_employees`. 2026-11-11 da Trello'ning `employees`'idan bir marta nusxalangan (id saqlangan), shundan keyin ikki ro'yxat mustaqil: bu yerda qo'shilgan/o'zgargan xodim Trello botga tushmaydi va aksincha.
 - Xodim qo'shish, tahrirlash va "Trello botdan import" — faqat admin, Mini App'da. Yangi xodim botda /start bosib, admin yozgan telefonni ulashganda ro'yxatdan o'tadi.

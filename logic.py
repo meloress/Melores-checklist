@@ -60,26 +60,59 @@ def local_now(now: datetime | None = None) -> datetime:
     return (now or datetime.now(timezone.utc)).astimezone(TZ)
 
 
+# Dam olish (2026-11-28, boshliq): shanba kuni savol yuborilmaydi — shanbaning
+# checklisti yakshanba kechqurun (odatdagi vaqtda) keladi; yakshanbaning o'z checklisti
+# yo'q. Bazada kun = shanba sanasi; yuborish/muddat/qulf hisobi send_date() orqali.
+SATURDAY, SUNDAY = 5, 6
+
+
+def send_date(day: date) -> date:
+    """`day` checklisti qaysi kalendar kuni yuboriladi (shanbaniki — yakshanba)."""
+    return day + timedelta(days=1) if day.weekday() == SATURDAY else day
+
+
+def checklist_day(local_date: date) -> date | None:
+    """Shu kalendar kuni kechqurun qaysi kunning savollari ketadi: shanba — hech
+    qaysi, yakshanba — shanbaniki, qolgan kunlar — o'zi."""
+    if local_date.weekday() == SATURDAY:
+        return None
+    return local_date - timedelta(days=1) if local_date.weekday() == SUNDAY else local_date
+
+
+def day_title(day: date) -> str:
+    """Xodimga ko'rinadigan nom: shanbaniki yakshanba kelgani uchun aniq aytiladi."""
+    return f"Shanba ({fmt_day(day)}) kungi checklist" if day.weekday() == SATURDAY else "Bugungi checklist"
+
+
 def window_start_utc(day: date) -> datetime:
     """Shu kungi boshlanish vaqti (UTC'da). Bundan keyin qo'shilgan savol ertangi kundan."""
-    return datetime.combine(day, WINDOW_START, TZ).astimezone(timezone.utc)
+    return datetime.combine(send_date(day), WINDOW_START, TZ).astimezone(timezone.utc)
 
 
 def open_day(now: datetime | None = None) -> date | None:
     """Boshlanish–23:59 oralig'ida javob berish mumkin bo'lgan kun, aks holda None."""
     local = local_now(now)
-    return local.date() if local.time() >= WINDOW_START else None
+    return checklist_day(local.date()) if local.time() >= WINDOW_START else None
+
+
+def current_day(now: datetime | None = None) -> date:
+    """Panel uchun "hozirgi" checklist: oyna ochiq bo'lsa — o'sha, aks holda navbatdagisi."""
+    return open_day(now) or question_day(now)
 
 
 def is_past_deadline(day: date, now: datetime | None = None) -> bool:
-    return local_now(now) >= datetime.combine(day, DEADLINE, TZ)
+    return local_now(now) >= datetime.combine(send_date(day), DEADLINE, TZ)
 
 
 def question_day(now: datetime | None = None) -> date:
-    """Yangi (yoki tahrirlangan) savol qaysi kundan yuboriladi: boshlanishgacha —
-    bugundan, keyin — ertadan. Undan keyin har kuni takrorlanadi."""
-    local = local_now(now)
-    return local.date() if local.time() < WINDOW_START else local.date() + timedelta(days=1)
+    """Yangi (yoki tahrirlangan) savol qaysi kundan yuboriladi: oynasi hali ochilmagan
+    eng yaqin checklist kuni (yakshanba checklist kuni emas). Keyin har kuni takrorlanadi."""
+    today = local_now(now).date()
+    for i in range(-1, 4):
+        d = today + timedelta(days=i)
+        if d.weekday() != SUNDAY and not is_locked(d, now):
+            return d
+    raise AssertionError("unreachable")
 
 
 def applies(start: date, until: date | None, day: date) -> bool:
@@ -89,7 +122,7 @@ def applies(start: date, until: date | None, day: date) -> bool:
 
 def is_locked(day: date, now: datetime | None = None) -> bool:
     """Shu kunning oynasi ochilgan — savollar yuborilgan (tarixda ko'rinadi)."""
-    return local_now(now) >= datetime.combine(day, WINDOW_START, TZ)
+    return local_now(now) >= datetime.combine(send_date(day), WINDOW_START, TZ)
 
 
 def normalize_phone(raw: str | None) -> str:
