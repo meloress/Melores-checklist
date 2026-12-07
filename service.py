@@ -7,7 +7,7 @@ from sqlalchemy import and_, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from db import (AppSetting, ChecklistAnswer, ChecklistDay, ChecklistMember, ChecklistQuestion,
-                ChecklistSettings, ChecklistViewer, Employee, KpiLog, TrelloEmployee)
+                ChecklistSettings, ChecklistViewer, Employee, KpiLog)
 import logic
 from logic import REASON_PREFIX, month_bounds, payment_date
 
@@ -144,15 +144,6 @@ async def viewer_ids_of(session, viewer_id: int) -> set[int]:
     ))
 
 
-async def attach_to_viewers(session, employee_ids) -> None:
-    """Yangi xodim hamma nazoratchining ro'yxatiga tushadi — aks holda admin uni
-    qo'shgani bilan nazoratchida ko'rinmaydi. Kerakmasini admin keyin olib tashlaydi."""
-    viewers = set(await session.scalars(select(ChecklistViewer.viewer_id)))
-    rows = [{"viewer_id": v, "employee_id": e} for v in viewers for e in employee_ids if v != e]
-    if rows:
-        await session.execute(pg_insert(ChecklistViewer).values(rows).on_conflict_do_nothing())
-
-
 async def leader_ids(session) -> set[int]:
     s = await session.get(ChecklistSettings, 1)
     return set(s.leader_ids or []) if s else set()
@@ -176,13 +167,10 @@ async def panel_chats(session) -> list[tuple[int, bool]]:
     return [(e.telegram_id, e.role == ADMIN or e.id in leaders or e.id in viewers) for e in emps]
 
 
-async def write_penalty(session, employee: Employee, score: float, reason: str) -> tuple[int | None, date | None]:
-    """Trello'ga bog'langan xodim: kpi_logs'ga minus ball yozadi, oylik kunini qayta
-    hisoblaydi — (kpi_log id, yangi oylik kuni). Bog'lanmagan (checklist'ning o'zida
-    qo'shilgan) xodim: jarima faqat checklist_days.penalty'da qoladi — (None, None)."""
-    if employee.trello_employee_id is None:
-        return None, None
-    log = KpiLog(employee_id=employee.trello_employee_id, score=-score, reason=f"{REASON_PREFIX} {reason}")
+async def write_penalty(session, employee: Employee, score: float, reason: str) -> tuple[int, date | None]:
+    """kpi_logs'ga minus ball yozadi (umumiy ball), oylik kunini qayta hisoblaydi —
+    (kpi_log id, yangi oylik kuni)."""
+    log = KpiLog(employee_id=employee.id, score=-score, reason=f"{REASON_PREFIX} {reason}")
     session.add(log)
     await session.flush()
     return log.id, await recompute_payment_date(session, employee)
@@ -191,9 +179,8 @@ async def write_penalty(session, employee: Employee, score: float, reason: str) 
 async def cancel_penalty(session, row: ChecklistDay, employee: Employee, by_employee_id: int) -> date | None:
     """Jarimani bekor qiladi: kpi_logs yozuvini o'chiradi, kim bekor qilganini
     yozadi, oylik kunini qayta hisoblaydi. `row.penalty` tarix uchun qoladi."""
-    if row.kpi_log_id and employee.trello_employee_id is not None:
-        await session.execute(delete(KpiLog).where(KpiLog.id == row.kpi_log_id,
-                                                   KpiLog.employee_id == employee.trello_employee_id))
+    if row.kpi_log_id:  # 2026-12-07 gacha alohida checklist xodimlarining jarimasi kpi_logs'da yo'q (NULL)
+        await session.execute(delete(KpiLog).where(KpiLog.id == row.kpi_log_id, KpiLog.employee_id == employee.id))
     row.kpi_log_id = None
     row.cancelled_by, row.cancelled_at = by_employee_id, datetime.now(timezone.utc)
     await session.flush()
@@ -202,39 +189,27 @@ async def cancel_penalty(session, row: ChecklistDay, employee: Employee, by_empl
 
 async def recompute_payment_date(session, employee: Employee) -> date | None:
     """Trello bot qoidasi bilan bir xil (`penalty_service.update_payment_date_if_needed`):
-    joriy oyning minus ballari yig'indisidan oylik kunini noldan hisoblaydi.
-    Faqat Trello'ga bog'langan xodim (oylik kuni Trello'da yashaydi)."""
-    te = await session.get(TrelloEmployee, employee.trello_employee_id) if employee.trello_employee_id else None
-    if te is None:
-        return None
+    joriy oyning minus ballari yig'indisidan oylik kunini noldan hisoblaydi."""
     start, end = month_bounds(datetime.now(timezone.utc).date())
     total_minus = await session.scalar(
         select(func.coalesce(func.sum(-KpiLog.score), 0))
-        .where(KpiLog.employee_id == te.id, KpiLog.score < 0,
+        .where(KpiLog.employee_id == employee.id, KpiLog.score < 0,
                KpiLog.created_at >= start, KpiLog.created_at < end)
     )
-    te.next_payment_date = payment_date(start.date(), float(total_minus), await balls_per_day_shift(session))
-    return te.next_payment_date
+    employee.next_payment_date = payment_date(start.date(), float(total_minus), await balls_per_day_shift(session))
+    return employee.next_payment_date
 
 
 async def payment_day(session, employee: Employee) -> date | None:
-    te = await session.get(TrelloEmployee, employee.trello_employee_id) if employee.trello_employee_id else None
-    return te.next_payment_date if te else None
+    return employee.next_payment_date
 
 
 async def month_breakdown(session, employee: Employee) -> tuple[float, float, float]:
-    """Joriy oy: (checklist jarimasi, boshqa jarimalar, bonuslar) — musbat sonlar.
-    Bog'langan xodim — Trello kpi_logs'dan (umumiy ball); bog'lanmagan — faqat checklist."""
-    if employee.trello_employee_id is None:
-        total = await session.scalar(
-            select(func.coalesce(func.sum(ChecklistDay.penalty), 0))
-            .where(ChecklistDay.employee_id == employee.id, ChecklistDay.cancelled_at.is_(None),
-                   ChecklistDay.day >= logic.local_now().date().replace(day=1)))
-        return round(float(total), 2), 0.0, 0.0
+    """Joriy oy: (checklist jarimasi, boshqa jarimalar, bonuslar) — musbat sonlar, umumiy kpi_logs'dan."""
     start, end = month_bounds(datetime.now(timezone.utc).date())
     rows = await session.execute(
         select(KpiLog.score, KpiLog.reason)
-        .where(KpiLog.employee_id == employee.trello_employee_id, KpiLog.created_at >= start, KpiLog.created_at < end)
+        .where(KpiLog.employee_id == employee.id, KpiLog.created_at >= start, KpiLog.created_at < end)
     )
     checklist = other = plus = 0.0
     for score, reason in rows:

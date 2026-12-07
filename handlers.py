@@ -128,11 +128,10 @@ async def ball(message: Message) -> None:
             return
         checklist, other, plus = await service.month_breakdown(session, emp)
         pay_day = await service.payment_day(session, emp)
-    lines = [f"📊 <b>{MONTHS[local_now().month]}</b>", f"Checklist jarimasi: {fmt_ball(-checklist)}"]
-    if emp.trello_employee_id is not None:  # umumiy ball — Trello botdan
-        lines += [f"Muddat va boshqa jarimalar: {fmt_ball(-other)}",
-                  f"Bonus: {fmt_ball(plus)}",
-                  f"Jami: {fmt_ball(plus - checklist - other)}"]
+    lines = [f"📊 <b>{MONTHS[local_now().month]}</b>", f"Checklist jarimasi: {fmt_ball(-checklist)}",
+             f"Muddat va boshqa jarimalar: {fmt_ball(-other)}",  # umumiy ball — kpi_logs
+             f"Bonus: {fmt_ball(plus)}",
+             f"Jami: {fmt_ball(plus - checklist - other)}"]
     if pay_day:
         lines.append(f"Oylik kuni: {fmt_day(pay_day)}")
     await message.answer("\n".join(lines), parse_mode="HTML")

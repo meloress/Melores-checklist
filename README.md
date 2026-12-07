@@ -4,12 +4,12 @@ Rahbar yoki nazoratchi kun davomida kerakli xodimlarga savol yozadi (bir martali
 
 **Dam olish (2026-11-28, boshliq):** shanba kuni savol yuborilmaydi. Shanbaning checklisti yakshanba kechqurun odatdagi vaqtda (19:00–21:00) «Shanba (dd.mm.yyyy) kungi checklist» deb keladi; bazada kun = shanba sanasi, jarima ham shanbaga yoziladi. Yakshanbaning o'z checklisti yo'q. Hammasi `logic.send_date()` / `logic.checklist_day()` da.
 
-**Baza:** Trello botning Postgres'i ishlatiladi, lekin xodimlar ALOHIDA.
-- O'z xodimlari — `checklist_employees`. 2026-11-11 da Trello'ning `employees`'idan bir marta nusxalangan (id saqlangan), shundan keyin ikki ro'yxat mustaqil: bu yerda qo'shilgan/o'zgargan xodim Trello botga tushmaydi va aksincha.
-- Xodim qo'shish, tahrirlash va "Trello botdan import" — faqat admin, Mini App'da. Yangi xodim botda /start bosib, admin yozgan telefonni ulashganda ro'yxatdan o'tadi.
-- Trello'ga bog'langan xodim (`trello_employee_id`): jarima `kpi_logs`ga yoziladi (`reason` `Checklist:` bilan boshlanadi), `employees.next_payment_date` Trello qoidasi bo'yicha qayta hisoblanadi; umumiy ball (muddat jarimalari, bonus) Trello'dan faqat o'qiladi.
-- Faqat checklist'da qo'shilgan xodim: jarima faqat `checklist_days`'da, umumiy ball va oylik kuni yo'q.
-- O'z jadvallari `checklist_*` nomli. Ular ishga tushishda avtomatik yaratiladi (`init_db`).
+**Baza:** butun ishxonaning bitta Postgres'i (Trello bot, Vazifa bot, web panel bilan umumiy).
+- Xodimlar — umumiy `employees` jadvali. Xodim qo'shish va tahrirlash — **web panelda** (Checklist Mini App'da emas). Yangi xodim botda /start bosib, panelda yozilgan telefonni ulashganda ro'yxatdan o'tadi (`employees.telegram_id` yoziladi).
+- 2026-12-07 gacha o'z `checklist_employees` jadvali bor edi; `merge_employees.py` uni `employees`ga birlashtirdi (har qator tekshirilib, mazmun xeshi oldin/keyin solishtirilgan). Eski jadval nusxasi — `checklist_employees_merged_20261207`.
+- Jarima `kpi_logs`ga yoziladi (`reason` `Checklist:` bilan boshlanadi), `employees.next_payment_date` Trello qoidasi bo'yicha qayta hisoblanadi; umumiy ball (muddat jarimalari, bonus) shu yerdan o'qiladi.
+- Rol (admin, nazoratchi) — `employees.role`.
+- O'z jadvallari `checklist_*` nomli, ishga tushishda avtomatik yaratiladi (`init_db`).
 
 **Rollar:**
 - Admin hamma narsani ko'radi va sozlaydi.
@@ -34,6 +34,7 @@ copy .env.example .env      # BOT_TOKEN, DATABASE_URL, MINIAPP_BASE_URL
 python main.py
 python tests/test_logic.py  # bazasiz tekshiruv
 python tests/test_internal.py  # web panel -> /api/internal/* kalit
+python tests/test_merge.py     # xodimlarni birlashtirish qoidalari (merge_employees.plan)
 ```
 
 ## Railway
