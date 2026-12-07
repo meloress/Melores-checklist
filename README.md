@@ -33,6 +33,7 @@ pip install -r requirements.txt
 copy .env.example .env      # BOT_TOKEN, DATABASE_URL, MINIAPP_BASE_URL
 python main.py
 python tests/test_logic.py  # bazasiz tekshiruv
+python tests/test_internal.py  # web panel -> /api/internal/* kalit
 ```
 
 ## Railway
@@ -45,7 +46,7 @@ python tests/test_logic.py  # bazasiz tekshiruv
 
 - **Ikki marta jarima yo'q:** kun yopilishi `pg_advisory_xact_lock` bilan qulflangan (deploy paytida ikki nusxa bo'lsa ham).
 - **Bloklash:** botni ochib keyin bloklagan xodimga jarima yoziladi; hech ochmaganiga yozilmaydi (yig'mada ⚠️).
-- **Jarimani bekor qilish:** admin Mini App'da (xodim kartasi → tarix) — kpi_logs'dan o'chadi, oylik kuni qayta hisoblanadi.
+- **Jarimani bekor qilish:** admin Mini App'da (xodim kartasi → tarix) — kpi_logs'dan o'chadi, oylik kuni qayta hisoblanadi. Web panel ham shu handlerni chaqiradi: `POST /api/internal/days/{id}/cancel-penalty`, kalit `X-Internal-Key` = HMAC-SHA256(DATABASE_URL, "melores-internal-api") (2026-12-07).
 - **Yuborilgan savol qulflanadi:** 19:00 dan keyin uni tahrirlab/o'chirib bo'lmaydi.
 - **Har bir xodim** yangi botda bir marta /start bosishi shart, aks holda savol unga bormaydi. Telegram'i hali bog'lanmagan xodimdan bot telefonini so'raydi (faqat o'z kontakti qabul qilinadi).
 - **Kech javob:** 21:00 dan keyin ham yarim tungacha javob qabul qilinadi, lekin jarima bekor bo'lmaydi.

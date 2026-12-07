@@ -12,6 +12,7 @@ import logging
 import time
 from datetime import date, datetime, time as dtime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 from urllib.parse import parse_qsl
 
 from aiohttp import web
@@ -31,6 +32,15 @@ logger = logging.getLogger(__name__)
 PUBLIC = Path(__file__).resolve().parent / "public"
 INIT_DATA_MAX_AGE = 24 * 3600
 HISTORY_DAYS = 7
+# Web panel -> bot (2026-12-07, Trello botdagi `miniapp/internal.py` kabi): faqat `/api/internal/*`
+# yo'llari, Mini App'ning O'SHA handlerlari "Web panel" nomidan ishlaydi. Kalit DATABASE_URL'dan —
+# u barcha servislarda bir xil, uni bilgan odam baribir bazaga to'g'ridan-to'g'ri yoza oladi.
+INTERNAL_HEADER = "X-Internal-Key"
+PANEL = SimpleNamespace(id=None, role="admin", full_name="Web panel")
+
+
+def internal_key(secret: str) -> str:
+    return hmac.new(secret.encode(), b"melores-internal-api", hashlib.sha256).hexdigest()
 
 
 def verify_init_data(init_data: str, bot_token: str, now: float | None = None) -> int:
@@ -49,6 +59,12 @@ def verify_init_data(init_data: str, bot_token: str, now: float | None = None) -
 @web.middleware
 async def auth(request: web.Request, handler):
     if not request.path.startswith("/api/"):
+        return await handler(request)
+    if request.path.startswith("/api/internal/"):
+        given = request.headers.get(INTERNAL_HEADER, "")
+        if not settings.database_url or not hmac.compare_digest(given, internal_key(settings.database_url)):
+            return web.json_response({"error": "forbidden"}, status=403)
+        request["me"], request["scope"] = PANEL, None
         return await handler(request)
     try:
         telegram_id = verify_init_data(request.headers.get("X-Telegram-Init-Data", ""), settings.bot_token)
@@ -493,6 +509,7 @@ async def move_question_up(request):
 
 
 @routes.post("/api/days/{id:\\d+}/cancel-penalty")
+@routes.post("/api/internal/days/{id:\\d+}/cancel-penalty")  # web panel
 async def cancel_penalty(request):
     """Noto'g'ri jarimani bekor qilish (kasallik, texnik nosozlik). Pul masalasi —
     faqat admin. kpi_logs'dan o'chiriladi, oylik kuni qayta hisoblanadi, xodimga xabar."""
