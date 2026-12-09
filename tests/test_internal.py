@@ -1,6 +1,6 @@
 """Web panel -> bot (`/api/internal/*`): kalitsiz/noto'g'ri kalit -> 403, to'g'ri kalit -> "Web panel"
 admin sifatida o'tadi, kalit oddiy `/api/*` yo'lini ochmaydi (u yerda initData kerak), ichki yo'llar
-ro'yxati — faqat kunlik jarimani bekor qilish. Bazaga ulanmaydi. `python tests/test_internal.py`.
+ro'yxati — jarima bekor, savollar, nazoratchi/rahbar, sozlamalar. Bazaga ulanmaydi. `python tests/test_internal.py`.
 """
 
 import asyncio
@@ -47,9 +47,22 @@ async def _run() -> None:
     finally:
         await runner.cleanup()
 
-    internal = {r.canonical: r for r in webapp.create_app().router.resources() if r.canonical.startswith("/api/internal")}
-    assert set(internal) == {"/api/internal/days/{id}/cancel-penalty"}, internal
-    assert [x.handler for x in internal["/api/internal/days/{id}/cancel-penalty"]] == [webapp.cancel_penalty]
+    # Web panel (2026-12-09): jarima bekor + savollar, nazoratchi/rahbar, sozlamalar — Mini App'ning O'SHA handlerlari
+    want = {
+        ("POST", "/api/internal/days/{id}/cancel-penalty"): webapp.cancel_penalty,
+        ("POST", "/api/internal/questions"): webapp.add_question,
+        ("PUT", "/api/internal/questions/{id}"): webapp.edit_question,
+        ("DELETE", "/api/internal/questions/{id}"): webapp.delete_question,
+        ("POST", "/api/internal/questions/{id}/up"): webapp.move_question_up,
+        ("GET", "/api/internal/viewers"): webapp.viewers,
+        ("PUT", "/api/internal/viewers/{id}"): webapp.set_viewer,
+        ("PUT", "/api/internal/leaders/{id}"): webapp.set_leader,
+        ("GET", "/api/internal/settings"): webapp.get_settings,
+        ("PUT", "/api/internal/settings"): webapp.put_settings,
+    }
+    got = {(x.method, r.canonical): x.handler for r in webapp.create_app().router.resources()
+           if r.canonical.startswith("/api/internal") for x in r if x.method != "HEAD"}
+    assert got == want, got
     print("test_internal: OK")
 
 

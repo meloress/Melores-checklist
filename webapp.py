@@ -324,6 +324,7 @@ async def employee_detail(request):
 
 
 @routes.post("/api/questions")
+@routes.post("/api/internal/questions")  # web panel
 async def add_question(request):
     """Bitta savol bir yoki bir nechta xodimga. Keyingi 19:00 dan boshlab har kuni
     yuboriladi (kunduzi yozilgani — bugundan, kechqurun — ertadan), o'chirilguncha."""
@@ -361,6 +362,7 @@ async def _own_question(request, session) -> ChecklistQuestion:
 
 
 @routes.put("/api/questions/{id:\\d+}")
+@routes.put("/api/internal/questions/{id:\\d+}")  # web panel
 async def edit_question(request):
     """Hali yuborilmagan savol joyida o'zgaradi. Yuborilgani esa eskisi to'xtatilib,
     yangisi navbatdagi kundan boshlanadi — o'tgan kunlar tarixi va bugungi
@@ -383,6 +385,7 @@ async def edit_question(request):
 
 
 @routes.delete("/api/questions/{id:\\d+}")
+@routes.delete("/api/internal/questions/{id:\\d+}")  # web panel
 async def delete_question(request):
     """Keyingi kundan boshlab yuborilmaydi (bugun ochiq oynadagisi hisobda qoladi)."""
     async with async_session() as session:
@@ -393,6 +396,7 @@ async def delete_question(request):
 
 
 @routes.post("/api/questions/{id:\\d+}/up")
+@routes.post("/api/internal/questions/{id:\\d+}/up")  # web panel
 async def move_question_up(request):
     """Savolni bitta yuqoriga suradi (xodimning har kungi ro'yxatida)."""
     async with async_session() as session:
@@ -438,6 +442,7 @@ async def cancel_penalty(request):
 
 
 @routes.get("/api/viewers")
+@routes.get("/api/internal/viewers")  # web panel
 async def viewers(request):
     """Nazoratchilar. Admin/rahbar — hammasi; nazoratchi — faqat o'zi ko'radigan
     xodimlar doirasida (2026-11-14, user: nazoratchi qo'shishni ular ham qiladi)."""
@@ -464,6 +469,7 @@ async def viewers(request):
 
 
 @routes.put("/api/viewers/{id:\\d+}")
+@routes.put("/api/internal/viewers/{id:\\d+}")  # web panel
 async def set_viewer(request):
     """Nazoratchining ko'radigan xodimlari ro'yxatini to'liq almashtiradi (bo'sh = olib tashlash).
     Nazoratchi buni faqat o'z doirasida qiladi: o'zi ko'rmaydigan xodimlarga tegmaydi."""
@@ -491,6 +497,7 @@ async def set_viewer(request):
 
 
 @routes.put("/api/leaders/{id:\\d+}")
+@routes.put("/api/internal/leaders/{id:\\d+}")  # web panel
 async def set_leader(request):
     """Rahbar qilish / olib tashlash: {"on": true|false}. Faqat admin."""
     emp_id = int(request.match_info["id"])
@@ -532,12 +539,14 @@ def _bad(key: str):
 
 
 @routes.get("/api/settings")
+@routes.get("/api/internal/settings")  # web panel
 async def get_settings(request):
     async with async_session() as session:
         return web.json_response(_settings_json(await session.get(ChecklistSettings, 1)))
 
 
 @routes.put("/api/settings")
+@routes.put("/api/internal/settings")  # web panel
 async def put_settings(request):
     """Hamma sozlama bitta formadan; yuborilmagan maydon o'zgarmaydi."""
     data = await _body(request)
