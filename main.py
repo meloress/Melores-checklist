@@ -6,6 +6,7 @@ from aiogram.types import BotCommand
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 import jobs
+import redirect
 import webapp
 from config import settings
 import service
@@ -25,6 +26,9 @@ async def main() -> None:
     if me.username.lower() in TRELLO_BOTS:
         raise SystemExit(f"BOT_TOKEN @{me.username} — bu Trello bot! Checklist uchun alohida bot tokeni kerak.")
     logging.info("Checklist bot: @%s", me.username)
+    if redirect.TARGET:  # bot Trello botga ko'chgan — hech narsa ishlamaydi, faqat yo'naltiradi
+        logging.info("Yo'naltirish rejimi: @%s", redirect.TARGET)
+        return await redirect.run(bot, settings.port)
 
     await init_db()
     async with async_session() as session:
